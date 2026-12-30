@@ -6,8 +6,10 @@ services:
     environment:
       # Set in .env. Compose stops with an error if it is missing.
       - SEARXNG_SECRET=${SEARXNG_SECRET:?set it in .env}
-    volumes:
-      - ./config/settings.yml:/etc/searxng/settings.yml:ro
+    configs:
+      # Defined at the end of this file.
+      - source: searxng-settings
+        target: /etc/searxng/settings.yml
     # No published ports: only the MCP server can reach it, over the Compose network.
     cap_drop:
       - ALL
@@ -34,3 +36,22 @@ services:
       searxng:
         condition: service_healthy
     restart: unless-stopped
+
+configs:
+  # Minimal SearXNG settings. Everything not listed here uses the SearXNG defaults.
+  # Docs: https://docs.searxng.org/admin/settings/
+  # Do not put secrets or API keys here.
+  searxng-settings:
+    content: |
+      use_default_settings:
+        engines:
+          # These engines only work through a Tor proxy.
+          remove:
+            - ahmia
+            - torch
+
+      search:
+        formats:
+          - html
+          # Required: the MCP server reads JSON. SearXNG only enables html by default.
+          - json

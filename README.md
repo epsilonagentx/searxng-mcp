@@ -16,7 +16,7 @@ Already running SearXNG? See [Using your own SearXNG instance](#using-your-own-s
 
 ## Prerequisites
 
-- Docker with Docker Compose.
+- Docker with Docker Compose 2.23.1 or newer.
 - Internet access from the Docker host, so SearXNG can query search engines.
 
 ## Configuration
@@ -63,7 +63,7 @@ Always set `MCP_BIND_IP`. If it is missing, Docker publishes the MCP on every ne
 
 ### SearXNG settings
 
-`config/settings.yml` holds the SearXNG settings. It enables JSON output, which the MCP needs and SearXNG turns off by default. Do not put API keys or secrets in this file, since it is under version control. After changing it, run `docker compose restart searxng`.
+The SearXNG settings are in the `configs` section at the end of `compose.yaml`. They enable JSON output, which the MCP needs and SearXNG turns off by default. Do not put API keys or secrets there, since the file is under version control. After changing them, run `docker compose up -d --force-recreate searxng`.
 
 ### Using your own SearXNG instance
 
@@ -155,8 +155,7 @@ All paths are inside `searxng_mcp/`.
 
 | File | Purpose |
 |------|---------|
-| `compose.yaml` | Defines the `searxng` and `searxng-mcp` services. |
-| `config/settings.yml` | SearXNG settings, including the JSON output the MCP needs. |
+| `compose.yaml` | Defines the `searxng` and `searxng-mcp` services and the SearXNG settings. |
 | `.env.example` | Template for `.env` (safe to commit). |
 | `.env` | Your real values (do not commit). |
 | `mcp/server.py` | The FastMCP server with the two search tools. |
@@ -210,7 +209,7 @@ Use Docker Buildx with QEMU emulation. This needs Docker Desktop, or the `binfmt
      ./mcp
    ```
 
-4. Copy `searxng-mcp-arm64.tar`, `compose.yaml`, `config/`, and `.env` to the arm64 machine, then load the image there:
+4. Copy `searxng-mcp-arm64.tar`, `compose.yaml`, and `.env` to the arm64 machine, then load the image there:
 
    ```bash
    docker load -i searxng-mcp-arm64.tar
