@@ -6,7 +6,7 @@ WORKDIR /app
 RUN pip install --no-cache-dir "fastmcp==4.1.0" "httpx>=0.27"
 
 # Copy server code
-COPY server.py .
+COPY *.py ./
 
 # Expose the port
 EXPOSE 8000

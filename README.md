@@ -158,7 +158,10 @@ All paths are inside `searxng_mcp/`.
 | `compose.yaml` | Defines the `searxng` and `searxng-mcp` services and the SearXNG settings. |
 | `.env.example` | Template for `.env` (safe to commit). |
 | `.env` | Your real values (do not commit). |
-| `mcp/server.py` | The FastMCP server with the two search tools. |
+| `mcp/server.py` | Starts the MCP server. |
+| `mcp/tools.py` | The two search tools, `web_search` and `image_search`. |
+| `mcp/searxng_client.py` | Sends searches to SearXNG and removes duplicate results. |
+| `mcp/results.py` | The web and image results and how they are formatted. |
 | `mcp/Dockerfile` | Builds the image (Python 3.15 slim, pinned FastMCP). |
 
 ## Building for arm64
