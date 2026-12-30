@@ -1,0 +1,36 @@
+services:
+  searxng:
+    image: searxng/searxng:2026.10.4-d48c4b555
+    # The image's built-in non-root user.
+    user: "977:977"
+    environment:
+      # Set in .env. Compose stops with an error if it is missing.
+      - SEARXNG_SECRET=${SEARXNG_SECRET:?set it in .env}
+    volumes:
+      - ./config/settings.yml:/etc/searxng/settings.yml:ro
+    # No published ports: only the MCP server can reach it, over the Compose network.
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/healthz"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 20s
+    restart: unless-stopped
+
+  searxng-mcp:
+    build: ./mcp
+    container_name: searxng-mcp
+    environment:
+      # Uses the searxng service above. Set SEARXNG_URL in .env to use another instance.
+      - SEARXNG_URL=${SEARXNG_URL:-http://searxng:8080/search}
+    ports:
+      # Set in .env. Host LAN IP and port this MCP is published on.
+      - "${MCP_BIND_IP:-}:${MCP_PORT:-}:8000"
+    depends_on:
+      searxng:
+        condition: service_healthy
+    restart: unless-stopped
