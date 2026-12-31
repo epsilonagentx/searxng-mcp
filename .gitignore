@@ -9,6 +9,7 @@ __pycache__/
 #Folders to exclude
 .local
 searxng
+valkey-data/
 
 # Distribution / packaging
 .Python

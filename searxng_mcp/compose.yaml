@@ -1,8 +1,12 @@
 services:
   searxng:
-    image: searxng/searxng:2026.10.4-d48c4b555
-    # The image's built-in non-root user.
-    user: "977:977"
+    # Set in .env, so a new version needs no change in this file.
+    image: ${SEARXNG_IMAGE:?set it in .env}
+    # Set in .env. Without it, the image starts as root.
+    user: "${UID:?set it in .env}:${GID:?set it in .env}"
+    tmpfs:
+      # The cache folder in the image belongs to another user.
+      - /var/cache/searxng:mode=0700,uid=${UID},gid=${GID}
     environment:
       # Set in .env. Compose stops with an error if it is missing.
       - SEARXNG_SECRET=${SEARXNG_SECRET:?set it in .env}
@@ -21,10 +25,37 @@ services:
       timeout: 5s
       retries: 6
       start_period: 20s
+    depends_on:
+      valkey:
+        condition: service_healthy
+    networks:
+      - searxng
+      - mcp
     restart: unless-stopped
 
+  valkey:
+    container_name: valkey
+    image: ${VALKEY_IMAGE:?set it in .env}
+    user: "${UID:?set it in .env}:${GID:?set it in .env}"
+    restart: unless-stopped
+    command: valkey-server --appendonly yes
+    # No published ports: only reachable by searxng over the internal network.
+    volumes:
+      - ./valkey-data:/data
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    networks:
+      - searxng
+    healthcheck:
+      test: ["CMD", "valkey-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
   searxng-mcp:
-    build: ./mcp
+    image: ${SEARXNG_MCP_IMAGE:?set it in .env}
     container_name: searxng-mcp
     environment:
       # Uses the searxng service above. Set SEARXNG_URL in .env to use another instance.
@@ -35,7 +66,17 @@ services:
     depends_on:
       searxng:
         condition: service_healthy
+    networks:
+      - mcp
     restart: unless-stopped
+
+networks:
+  # SearXNG and Valkey.
+  searxng:
+    driver: bridge
+  # SearXNG and the MCP server, so the MCP server cannot reach Valkey.
+  mcp:
+    driver: bridge
 
 configs:
   # Minimal SearXNG settings. Everything not listed here uses the SearXNG defaults.
@@ -55,3 +96,6 @@ configs:
           - html
           # Required: the MCP server reads JSON. SearXNG only enables html by default.
           - json
+
+      valkey:
+        url: "valkey://valkey:6379/0"
