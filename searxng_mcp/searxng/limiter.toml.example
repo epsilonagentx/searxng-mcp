@@ -1,0 +1,15 @@
+# Copy to limiter.toml in this folder. Git ignores the copy, so your addresses stay out of the repository.
+# Docs: https://docs.searxng.org/admin/searx.limiter.html
+
+[botdetection]
+# Only these may tell SearXNG the address of a visitor.
+trusted_proxies = [
+  '127.0.0.0/8',
+  '::1',
+  # Your reverse proxy. Remove the # and set its LAN IP.
+  # '192.x.x.x',
+]
+
+[botdetection.ip_lists]
+# The MCP server (ipv4_address in compose.yaml). Without this, it only gets 4 searches per hour.
+pass_ip = ['172.30.0.10']
