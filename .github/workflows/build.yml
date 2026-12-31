@@ -61,6 +61,11 @@ jobs:
             echo "$response"
             grep --quiet --fixed-strings "\"version\":\"$version\"" <<< "$response"
 
+            card=$(curl --silent --show-error --fail --max-time 30 \
+              http://127.0.0.1:8000/mcp/server-card)
+            echo "$card"
+            grep --quiet --fixed-strings "\"version\":\"$version\"" <<< "$card"
+
             user=$(docker exec check id -u)
             echo "$arch runs as user $user"
             [ "$user" != 0 ]
