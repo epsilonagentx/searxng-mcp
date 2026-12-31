@@ -83,7 +83,7 @@ Your own settings live in three files that git ignores: `.env`, `searxng/setting
 
    # Images to run. Change the version after the colon to update.
    SEARXNG_IMAGE=ghcr.io/searxng/searxng:2026.10.4-d48c4b555
-   SEARXNG_MCP_IMAGE=ghcr.io/epsilonagentx/searxng-mcp:0.1.0-rc.1
+   SEARXNG_MCP_IMAGE=ghcr.io/epsilonagentx/searxng-mcp:0.1.0
    VALKEY_IMAGE=valkey/valkey:8-alpine
    ```
 
