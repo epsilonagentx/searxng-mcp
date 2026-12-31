@@ -15,6 +15,8 @@ Already running SearXNG? See [Using your own SearXNG instance](#using-your-own-s
 - `web_search(query, categories, max_results)`: Search the web and return a direct answer (when SearXNG has one) plus title, URL, and snippet per source. Duplicate URLs are removed. Output is plain text.
 - `image_search(query, max_results)`: Search for images and return them as embeddable markdown `![title](url)` lines.
 
+`max_results` can be 1 to 50.
+
 ## Prerequisites
 
 - Docker with Docker Compose v2.
@@ -249,6 +251,10 @@ npx @modelcontextprotocol/inspector --cli http://192.x.x.x:<port_number>/mcp --t
 
 Replace `192.x.x.x` and `<port_number>` with your `MCP_BIND_IP` and `MCP_PORT` values.
 
+## Error handling
+
+If a call fails, the client gets a short reason. See [Error handling](docs/error-handling.md) for all messages, their causes, and what the server does and does not do.
+
 ## Files
 
 All paths are inside `searxng_mcp/`.
@@ -266,7 +272,7 @@ All paths are inside `searxng_mcp/`.
 | `mcp/tools.py` | The two search tools, `web_search` and `image_search`. |
 | `mcp/searxng_client.py` | Sends searches to SearXNG and removes duplicate results. |
 | `mcp/results.py` | The web and image results and how they are formatted. |
-| `mcp/Dockerfile` | Builds the image (Python 3.15 slim, pinned FastMCP). |
+| `mcp/Dockerfile` | Builds the image (Python 3.15 slim, pinned FastMCP) and sets the transport, port and user. |
 
 ## Building the image yourself
 
