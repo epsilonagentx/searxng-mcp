@@ -51,7 +51,7 @@ These calls succeed, although the result may be a surprise:
 
 - **Nothing found:** the client gets `No results found for: <query>` or `No images found for: <query>`.
 - **Search engines failed:** SearXNG still answers normally when the search engines behind it fail. If nothing was found, a second line names them: `These search engines failed: <name> (<reason>), ...`. If there are results, failed engines are not mentioned.
-- **A search engine refuses SearXNG:** SearXNG stops using that engine for a while, and the reason then starts with `Suspended:`. By default this takes 3 minutes for "access denied" or "too many requests" and 1 hour for a CAPTCHA, but up to 15 days for some CAPTCHA services. Other engines are still searched. The times are set in `search.suspended_times` in the SearXNG settings.
+- **A search engine refuses SearXNG:** SearXNG stops using that engine for a while, and the reason then starts with `Suspended:`. By default this takes 3 minutes for "access denied" or "too many requests" and 1 hour for a CAPTCHA, but up to 15 days for some CAPTCHA services. A few engines, such as DuckDuckGo, are not paused after a CAPTCHA and are tried again on the next search. Other engines are still searched. The times are set in `search.suspended_times` in the SearXNG settings.
 - **Only a direct answer:** for some queries, such as `avg 2 4 9`, SearXNG answers directly. `web_search` returns that answer even if there are no web results.
 - **Fewer results than `max_results`:** the server only reads the first page of SearXNG results.
 - **Unknown category:** SearXNG ignores it without saying so, and searches `general` if no known category is left. The description of `categories` lists the common ones and warns about this.

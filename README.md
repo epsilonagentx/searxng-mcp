@@ -17,6 +17,8 @@ Already running SearXNG? See [Using your own SearXNG instance](#using-your-own-s
 
 `max_results` can be 1 to 50.
 
+The server also publishes a [Server Card](https://modelcontextprotocol.io/seps/2127-mcp-server-cards) at `/mcp/server-card`. It shows the name, version and links to this repository, but not the address of your server.
+
 ## Prerequisites
 
 - Docker with Docker Compose v2.
@@ -269,6 +271,7 @@ All paths are inside `searxng_mcp/`.
 | `searxng/settings.yml`, `searxng/limiter.toml` | Your SearXNG settings and limiter files (do not commit). |
 | `searxng-cache/`, `valkey-data/` | Data from SearXNG and Valkey (do not commit). |
 | `mcp/server.py` | Starts the MCP server. |
+| `mcp/server_card.py` | The Server Card, a public description of the server. |
 | `mcp/tools.py` | The two search tools, `web_search` and `image_search`. |
 | `mcp/searxng_client.py` | Sends searches to SearXNG and removes duplicate results. |
 | `mcp/results.py` | The web and image results and how they are formatted. |
