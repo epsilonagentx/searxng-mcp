@@ -33,12 +33,38 @@ jobs:
 
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
 
+      # Starts each image with the limits from compose.yaml and connects to it as an MCP client would.
       - name: Build and check both architectures
+        id: check
         run: |
+          version=dev
+          if [ "$GITHUB_REF_TYPE" = tag ]; then
+            version="${GITHUB_REF_NAME#v}"
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+          request='{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"build-check","version":"1"}}}'
+
           for arch in amd64 arm64; do
-            docker buildx build --platform "linux/$arch" --load --tag "searxng-mcp:$arch" "$CONTEXT"
-            docker run --rm --platform "linux/$arch" "searxng-mcp:$arch" \
-              python -c "import platform, server; print('server loads on', platform.machine())"
+            docker buildx build --platform "linux/$arch" --load \
+              --build-arg "VERSION=$version" --tag "searxng-mcp:$arch" "$CONTEXT"
+            docker run --detach --name check --platform "linux/$arch" \
+              --cap-drop ALL --security-opt no-new-privileges:true \
+              --publish 127.0.0.1:8000:8000 "searxng-mcp:$arch"
+
+            # Emulated arm64 starts slowly, so keep trying for a while.
+            response=$(curl --silent --show-error --fail --max-time 30 \
+              --retry 30 --retry-delay 2 --retry-all-errors \
+              --header 'Content-Type: application/json' \
+              --header 'Accept: application/json, text/event-stream' \
+              --data "$request" http://127.0.0.1:8000/mcp) || { docker logs check; exit 1; }
+            echo "$response"
+            grep --quiet --fixed-strings "\"version\":\"$version\"" <<< "$response"
+
+            user=$(docker exec check id -u)
+            echo "$arch runs as user $user"
+            [ "$user" != 0 ]
+            docker rm --force check
           done
 
       - name: Log in to GitHub Container Registry
@@ -67,6 +93,7 @@ jobs:
         with:
           context: ${{ env.CONTEXT }}
           platforms: linux/amd64,linux/arm64
+          build-args: VERSION=${{ steps.check.outputs.version }}
           push: true
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}

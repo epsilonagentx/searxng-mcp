@@ -62,7 +62,12 @@ services:
       # Uses the searxng service above. Set SEARXNG_URL in .env to use another instance.
       - SEARXNG_URL=${SEARXNG_URL:-http://searxng:8080/search}
     ports:
+      # 8000 is set in mcp/Dockerfile. To use another port, change MCP_PORT.
       - "${MCP_BIND_IP:?set it in .env}:${MCP_PORT:?set it in .env}:8000"
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
     depends_on:
       searxng:
         condition: service_healthy
