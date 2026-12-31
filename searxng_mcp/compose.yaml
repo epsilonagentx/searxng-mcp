@@ -1,16 +1,21 @@
+name: searxng-mcp
+
 services:
   searxng:
-    image: searxng/searxng:2026.10.4-d48c4b555
-    # The image's built-in non-root user.
-    user: "977:977"
+    image: ${SEARXNG_IMAGE:?set it in .env}
+    # Must own the searxng-cache and valkey-data folders. Show yours with: id -u; id -g
+    user: "${UID:?set it in .env}:${GID:?set it in .env}"
     environment:
-      # Set in .env. Compose stops with an error if it is missing.
+      # Used instead of a secret_key in settings.yml.
       - SEARXNG_SECRET=${SEARXNG_SECRET:?set it in .env}
-    configs:
-      # Defined at the end of this file.
-      - source: searxng-settings
-        target: /etc/searxng/settings.yml
-    # No published ports: only the MCP server can reach it, over the Compose network.
+    ports:
+      # The SearXNG web page, for your browser or a reverse proxy.
+      - "${SEARXNG_BIND:?set it in .env}:${SEARXNG_PORT:?set it in .env}:8080"
+    volumes:
+      # Your copies of the .example files in the searxng folder.
+      - ./searxng/settings.yml:/etc/searxng/settings.yml:ro
+      - ./searxng/limiter.toml:/etc/searxng/limiter.toml:ro
+      - ./searxng-cache:/var/cache/searxng
     cap_drop:
       - ALL
     security_opt:
@@ -21,37 +26,59 @@ services:
       timeout: 5s
       retries: 6
       start_period: 20s
+    depends_on:
+      valkey:
+        condition: service_healthy
+    networks:
+      - searxng
+      - mcp
     restart: unless-stopped
 
+  valkey:
+    container_name: valkey
+    image: ${VALKEY_IMAGE:?set it in .env}
+    user: "${UID:?set it in .env}:${GID:?set it in .env}"
+    restart: unless-stopped
+    command: valkey-server --appendonly yes
+    # No published ports: only reachable by searxng over the internal network.
+    volumes:
+      - ./valkey-data:/data
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    networks:
+      - searxng
+    healthcheck:
+      test: ["CMD", "valkey-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
   searxng-mcp:
-    build: ./mcp
+    image: ${SEARXNG_MCP_IMAGE:?set it in .env}
     container_name: searxng-mcp
     environment:
       # Uses the searxng service above. Set SEARXNG_URL in .env to use another instance.
       - SEARXNG_URL=${SEARXNG_URL:-http://searxng:8080/search}
     ports:
-      # Set in .env. Host LAN IP and port this MCP is published on.
-      - "${MCP_BIND_IP:-}:${MCP_PORT:-}:8000"
+      - "${MCP_BIND_IP:?set it in .env}:${MCP_PORT:?set it in .env}:8000"
     depends_on:
       searxng:
         condition: service_healthy
+    networks:
+      mcp:
+        # Fixed, because limiter.toml exempts this address from the limiter.
+        ipv4_address: 172.30.0.10
     restart: unless-stopped
 
-configs:
-  # Minimal SearXNG settings. Everything not listed here uses the SearXNG defaults.
-  # Docs: https://docs.searxng.org/admin/settings/
-  # Do not put secrets or API keys here.
-  searxng-settings:
-    content: |
-      use_default_settings:
-        engines:
-          # These engines only work through a Tor proxy.
-          remove:
-            - ahmia
-            - torch
-
-      search:
-        formats:
-          - html
-          # Required: the MCP server reads JSON. SearXNG only enables html by default.
-          - json
+networks:
+  # SearXNG and Valkey.
+  searxng:
+    driver: bridge
+  # SearXNG and the MCP server, so the MCP server cannot reach Valkey.
+  mcp:
+    driver: bridge
+    ipam:
+      config:
+        - subnet: 172.30.0.0/24

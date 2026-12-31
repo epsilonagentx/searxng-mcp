@@ -8,7 +8,11 @@ __pycache__/
 
 #Folders to exclude
 .local
-searxng
+/searxng
+searxng_mcp/searxng/*
+!searxng_mcp/searxng/*.example
+searxng-cache/
+valkey-data/
 
 # Distribution / packaging
 .Python

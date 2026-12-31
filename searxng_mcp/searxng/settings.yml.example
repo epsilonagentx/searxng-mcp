@@ -1,0 +1,33 @@
+# Copy to settings.yml in this folder. Git ignores the copy, so your keys stay out of the repository.
+# Everything not listed here uses the SearXNG defaults.
+# Docs: https://docs.searxng.org/admin/settings/
+
+use_default_settings:
+  engines:
+    # These engines only work through a Tor proxy.
+    remove:
+      - ahmia
+      - torch
+
+server:
+  # Public URL, if SearXNG is behind a reverse proxy.
+  # base_url: "https://search.example.com/"
+  # No secret_key here: it comes from SEARXNG_SECRET in .env.
+  image_proxy: true
+  # Limits bots. The MCP server is exempt, see pass_ip in limiter.toml.
+  limiter: true
+
+# Search engines that need an API key. Use the engine's name from the SearXNG docs.
+# engines:
+#   - name: ENGINE_NAME
+#     api_key: YOUR_API_KEY
+#     inactive: false
+
+valkey:
+  url: "valkey://valkey:6379/0"
+
+search:
+  formats:
+    - html
+    # Required: the MCP server reads JSON. SearXNG only enables html by default.
+    - json

@@ -2,10 +2,11 @@
 
 An MCP (Model Context Protocol) server that gives an LLM two search tools backed by a SearXNG instance.
 
-Docker Compose starts two containers:
+Docker Compose starts three containers:
 
-- `searxng`: the search engine. It has no published ports, so only the MCP server can reach it.
-- `searxng-mcp`: the MCP server your client connects to. This is the only published port.
+- `searxng`: the search engine. You can also open it in your browser.
+- `valkey`: a small database where SearXNG keeps temporary data. Only SearXNG can reach it.
+- `searxng-mcp`: the MCP server your client connects to.
 
 Already running SearXNG? See [Using your own SearXNG instance](#using-your-own-searxng-instance).
 
@@ -16,7 +17,7 @@ Already running SearXNG? See [Using your own SearXNG instance](#using-your-own-s
 
 ## Prerequisites
 
-- Docker with Docker Compose 2.23.1 or newer.
+- Docker with Docker Compose v2.
 - Internet access from the Docker host, so SearXNG can query search engines.
 
 ## Configuration
@@ -27,43 +28,138 @@ Run all commands in this README from the `searxng_mcp/` folder:
 cd searxng_mcp
 ```
 
-All host-specific settings live in a `.env` file next to `compose.yaml`.
+Your own settings live in three files that git ignores: `.env`, `searxng/settings.yml` and `searxng/limiter.toml`.
 
-1. Copy the template:
+1. Copy each template to the file name that is actually used. You need all three files, with or without a reverse proxy:
+
+   | Copy this template | To this file | What to set in it |
+   |--------------------|--------------|-------------------|
+   | `.env.example` | `.env` | Addresses, ports, secret and image versions. |
+   | `searxng/settings.yml.example` | `searxng/settings.yml` | SearXNG settings. Works as it is; add API keys if you have any. |
+   | `searxng/limiter.toml.example` | `searxng/limiter.toml` | Works as it is; only edit it if you have a [reverse proxy](#behind-a-reverse-proxy). |
 
    ```bash
    cp .env.example .env
+   cp searxng/settings.yml.example searxng/settings.yml
+   cp searxng/limiter.toml.example searxng/limiter.toml
    ```
+
+   Then create the two data folders. You only do this once:
+
+   ```bash
+   mkdir -p searxng-cache valkey-data
+   ```
+
+   Do both before the first start. Docker also creates missing folders, but they then belong to root. SearXNG and Valkey run as your `UID` and `GID`, so they cannot write to them, and Valkey stops with `Permission denied`.
+
+   If that happened, give the folders to your user. Replace `1000:1000` with your `UID` and `GID`:
+
+   ```bash
+   docker compose down
+   sudo chown -R 1000:1000 searxng-cache valkey-data
+   docker compose up -d
+   ```
+
+   If `searxng/settings.yml` or `searxng/limiter.toml` was missing, Docker created a folder with that name. Stop the containers, delete that folder with `sudo rmdir`, and copy the template again.
 
 2. Edit `.env` and set the values for your network:
 
    ```dotenv
-   # Host LAN IP address the MCP is published on. Use the specific private IP of the
-   # Docker host, not 0.0.0.0, so the server is only reachable on that interface.
-   MCP_BIND_IP=192.x.x.x
+   # LAN IP and port of the SearXNG web page, for your browser or a reverse proxy.
+   # Use 127.0.0.1 to open it only on this machine.
+   SEARXNG_BIND=192.x.x.x
+   SEARXNG_PORT=<port_number>
 
-   # Host port the MCP is published on. MCP clients connect to this port.
-   # Must be a free port on the MCP_BIND_IP interface (not used by another service).
+   # LAN IP and port of the MCP server
+   MCP_BIND_IP=192.x.x.x
    MCP_PORT=<port_number>
+
+   # User and group SearXNG and Valkey run as. Show yours with: id -u; id -g
+   UID=1000
+   GID=1000
 
    # Secret key for SearXNG. Generate one with: openssl rand -hex 32
    SEARXNG_SECRET=<your_secret>
+
+   # Images to run. Change the version after the colon to update.
+   SEARXNG_IMAGE=ghcr.io/searxng/searxng:2026.10.4-d48c4b555
+   SEARXNG_MCP_IMAGE=ghcr.io/epsilonagentx/searxng-mcp:0.1.0-rc.1
+   VALKEY_IMAGE=valkey/valkey:8-alpine
    ```
 
    | Variable | Required | What it does |
    |----------|----------|--------------|
-   | `MCP_BIND_IP` | Yes | The host IP the container's port is published on. Set it to the Docker host's LAN IP. |
-   | `MCP_PORT` | Yes | The host port the MCP listens on. Clients use `http://<MCP_BIND_IP>:<MCP_PORT>/mcp`. |
-   | `SEARXNG_SECRET` | Yes | The secret key SearXNG uses. Compose stops with an error if it is missing. |
+   | `SEARXNG_BIND` | Yes | The host IP SearXNG is published on. |
+   | `SEARXNG_PORT` | Yes | The host port SearXNG is published on. Open `http://<SEARXNG_BIND>:<SEARXNG_PORT>` in a browser. |
+   | `MCP_BIND_IP` | Yes | The host IP the MCP server is published on. Use the LAN IP of the Docker host, not `0.0.0.0`, because the MCP server has no login. |
+   | `MCP_PORT` | Yes | The host port the MCP server is published on. Clients use `http://<MCP_BIND_IP>:<MCP_PORT>/mcp`. |
+   | `UID`, `GID` | Yes | The user and group SearXNG and Valkey run as, so they do not run as root. They must own the `searxng-cache/` and `valkey-data/` folders. |
+   | `SEARXNG_SECRET` | Yes | The secret key SearXNG uses. |
+   | `SEARXNG_IMAGE` | Yes | The SearXNG image and version to run. |
+   | `SEARXNG_MCP_IMAGE` | Yes | The MCP server image and version to run. |
+   | `VALKEY_IMAGE` | Yes | The Valkey image and version to run. |
    | `SEARXNG_URL` | No | The search endpoint of another SearXNG instance. Leave it out to use the one in `compose.yaml`. |
 
-`.env` holds your addresses and secret, so keep it out of version control. Commit `.env.example` instead.
+   Compose stops with an error if a required value is missing. Both ports must be free on the host.
 
-Always set `MCP_BIND_IP`. If it is missing, Docker publishes the MCP on every network interface of the host, and the MCP server has no login.
+These files hold your addresses, secret and API keys, so never commit them. Commit only the `.example` templates.
 
 ### SearXNG settings
 
-The SearXNG settings are in the `configs` section at the end of `compose.yaml`. They enable JSON output, which the MCP needs and SearXNG turns off by default. Do not put API keys or secrets there, since the file is under version control. After changing them, run `docker compose up -d --force-recreate searxng`.
+SearXNG reads `searxng/settings.yml`. The template turns on JSON output, which the MCP server needs and SearXNG turns off by default. You can add API keys for search engines there.
+
+After changing `settings.yml` or `limiter.toml`, run:
+
+```bash
+docker compose up -d --force-recreate searxng
+```
+
+### Limiter
+
+SearXNG's limiter blocks bots. It is on in the template and has two parts:
+
+- `limiter: true` in `searxng/settings.yml` turns it on. If SearXNG is only reachable on your LAN, you can set it to `false`.
+- `searxng/limiter.toml` says which addresses to trust.
+
+With the limiter on, each address gets only 4 JSON searches per hour. The MCP server uses JSON, so `pass_ip` in `limiter.toml` exempts it. Its address, `172.30.0.10`, is fixed in `compose.yaml`. If Docker reports that the network `172.30.0.0/24` overlaps with another one, choose a different range in `compose.yaml` and change `ipv4_address` and `pass_ip` to match.
+
+### Behind a reverse proxy
+
+If a reverse proxy makes SearXNG reachable from the internet, keep the limiter on.
+
+1. Add the LAN IP of the proxy to `searxng/limiter.toml`:
+
+   ```toml
+   trusted_proxies = [
+     '127.0.0.0/8',
+     '::1',
+     '192.x.x.x',
+   ]
+   ```
+
+2. Configure the proxy to forward requests to `http://<SEARXNG_BIND>:<SEARXNG_PORT>` and to send these headers:
+
+   | Header | Value |
+   |--------|-------|
+   | `Host` | The host name the visitor used. |
+   | `X-Real-IP` | The visitor's IP address. |
+   | `X-Forwarded-For` | The visitor's IP address, added to the end of any existing value. |
+   | `X-Forwarded-Proto` | `http` or `https`, as the visitor used. |
+
+3. Apply the change:
+
+   ```bash
+   docker compose up -d --force-recreate searxng
+   ```
+
+Common pitfalls:
+
+- **Wrong or missing proxy address:** SearXNG counts all visitors as one and limits them together. Once they reach the limit, everyone gets `429 Too Many Requests`.
+- **Proxy on the same machine as Docker:** SearXNG may see the address of the Docker network, such as `172.30.0.1`, instead of the LAN IP. Add the address it sees to `trusted_proxies`.
+- **Missing headers:** without `X-Forwarded-For` and `X-Real-IP`, SearXNG only sees the proxy, not the visitor.
+- **Broken links or styles:** set `base_url` in `searxng/settings.yml` to the public URL.
+- **No login:** the limiter only slows bots down. Anyone who can open the page can search and use up the quota of your API keys. If SearXNG is only for you, put a login in front of it.
+- **MCP server:** do not publish it through the proxy, because it has no login.
 
 ### Using your own SearXNG instance
 
@@ -82,21 +178,23 @@ The SearXNG settings are in the `configs` section at the end of `compose.yaml`. 
    SEARXNG_URL=http://192.x.x.x:<port_number>/search
    ```
 
-3. Start only the MCP server. Compose still needs a value for `SEARXNG_SECRET`, but does not use it here:
+3. Start only the MCP server. Compose still needs a value for every required variable, even those it does not use here:
 
    ```bash
-   docker compose up -d --build --no-deps searxng-mcp
+   docker compose up -d --no-deps searxng-mcp
    ```
 
 ## Running with Docker Compose
 
-Build the MCP server and start both containers:
+Start all three containers. The first start downloads the images, so nothing is built on your machine:
 
 ```bash
-docker compose up -d --build
+docker compose up -d
 ```
 
-Check that both are running and follow the logs:
+The images support amd64 and arm64, and Docker downloads the right one for your machine.
+
+Check that all three are running and follow the logs:
 
 ```bash
 docker compose ps
@@ -111,7 +209,9 @@ http://<MCP_BIND_IP>:<MCP_PORT>/mcp
 
 Point your MCP client at that URL using the **Streamable HTTP** transport.
 
-To apply changes to `.env`, re-run `docker compose up -d`. To apply code changes, re-run with `--build`.
+To apply changes to `.env`, such as a new image version, re-run `docker compose up -d`.
+
+To stop and remove the containers, run `docker compose down`. Valkey's data stays in `valkey-data/`.
 
 ## Testing with MCP Inspector
 
@@ -155,86 +255,39 @@ All paths are inside `searxng_mcp/`.
 
 | File | Purpose |
 |------|---------|
-| `compose.yaml` | Defines the `searxng` and `searxng-mcp` services and the SearXNG settings. |
+| `compose.yaml` | Defines the `searxng`, `valkey` and `searxng-mcp` services. |
 | `.env.example` | Template for `.env` (safe to commit). |
+| `searxng/settings.yml.example` | Template for `searxng/settings.yml` (safe to commit). |
+| `searxng/limiter.toml.example` | Template for `searxng/limiter.toml` (safe to commit). |
 | `.env` | Your real values (do not commit). |
+| `searxng/settings.yml`, `searxng/limiter.toml` | Your SearXNG settings and limiter files (do not commit). |
+| `searxng-cache/`, `valkey-data/` | Data from SearXNG and Valkey (do not commit). |
 | `mcp/server.py` | Starts the MCP server. |
 | `mcp/tools.py` | The two search tools, `web_search` and `image_search`. |
 | `mcp/searxng_client.py` | Sends searches to SearXNG and removes duplicate results. |
 | `mcp/results.py` | The web and image results and how they are formatted. |
 | `mcp/Dockerfile` | Builds the image (Python 3.15 slim, pinned FastMCP). |
 
-## Building for arm64
+## Building the image yourself
 
-Only the MCP image is built. The SearXNG image already supports amd64 and arm64.
+You only need this if you change the code in `mcp/`.
 
-The base image `python:3.15-slim` is multi-architecture, so the same Dockerfile builds for arm64 without changes. Pick one of the two options below.
-
-### Option 1: Build natively on an arm64 host
-
-Run these commands on the arm64 machine itself:
-
-```bash
-docker compose up -d --build
-```
-
-Docker builds an arm64 image on its own, because the host architecture is arm64. The build needs network access to Docker Hub (for the `python:3.15-slim` base image) and to PyPI (for `fastmcp` and `httpx`). On a machine that cannot reach PyPI, use Option 2 instead, since the tar file already contains the finished MCP image. The SearXNG image is still pulled from Docker Hub. Check the result with:
-
-```bash
-docker image inspect searxng_mcp-searxng-mcp:latest --format '{{.Architecture}}'
-```
-
-The output should be `arm64`.
-
-### Option 2: Cross-build from an amd64 machine
-
-Use Docker Buildx with QEMU emulation. This needs Docker Desktop, or the `binfmt` setup below on Linux.
-
-1. Enable emulation (once per machine):
+1. Build the image. It is built for the architecture of the machine you run this on:
 
    ```bash
-   docker run --privileged --rm tonistiigi/binfmt --install arm64
+   docker build -t searxng-mcp:local ./mcp
    ```
 
-2. Create a builder that supports multiple platforms (once):
+2. Use it in `.env`:
+
+   ```dotenv
+   SEARXNG_MCP_IMAGE=searxng-mcp:local
+   ```
+
+3. Start it:
 
    ```bash
-   docker buildx create --name multiarch --use
-   docker buildx inspect --bootstrap
+   docker compose up -d
    ```
 
-3. Build the image for arm64 and save it to a tar file:
-
-   ```bash
-   docker buildx build --platform linux/arm64 \
-     -t searxng-mcp:arm64 \
-     --output type=docker,dest=searxng-mcp-arm64.tar \
-     ./mcp
-   ```
-
-4. Copy `searxng-mcp-arm64.tar`, `compose.yaml`, and `.env` to the arm64 machine, then load the image there:
-
-   ```bash
-   docker load -i searxng-mcp-arm64.tar
-   ```
-
-5. Start it. Because the image is already tagged `searxng-mcp:arm64`, change the `build:` entry in `compose.yaml` to `image: searxng-mcp:arm64`, or run only the MCP container against a SearXNG instance that is already running:
-
-   ```bash
-   docker run -d --name searxng-mcp --restart unless-stopped \
-     -p <MCP_BIND_IP>:<MCP_PORT>:8000 \
-     -e SEARXNG_URL=<SEARXNG_URL> \
-     searxng-mcp:arm64
-   ```
-
-   Replace the placeholders with the values from your `.env`.
-
-### Verify the image architecture
-
-```bash
-docker image inspect searxng-mcp:arm64 --format '{{.Architecture}}'
-```
-
-The output should be `arm64`.
-
-Emulated builds are much slower than native ones, so Option 1 is the simpler choice when you have an arm64 machine to build on.
+After another code change, repeat steps 1 and 3.
